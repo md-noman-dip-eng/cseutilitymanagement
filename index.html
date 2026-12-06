@@ -4,370 +4,599 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#101827">
-  <title>Office Utility Management</title>
+  <meta name="theme-color" content="#f5f7fa">
+  <meta name="description" content="Professional Office Utility and Substation Management System">
+
+  <title>Office Utility Management System</title>
 
   <link rel="stylesheet" href="style.css">
 
+  <!-- Supabase SDK -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
+
 <body>
 
 <div id="loginScreen" class="login-screen">
   <div class="login-card">
-    <h1>UTILITY<span>PRO</span></h1>
-    <p>Office Utility Management System</p>
+    <div class="brand-icon">⚡</div>
+    <h2>Utility Management</h2>
+    <p>Office Substation Management Portal</p>
+
     <form id="loginForm">
-      <input id="email" type="email" placeholder="Email address" required>
-      <input id="password" type="password" placeholder="Password" required>
-      <button type="submit">Sign In</button>
+      <label>Email Address</label>
+      <input type="email" id="loginEmail" placeholder="Enter your email" required>
+
+      <label>Password</label>
+      <input type="password" id="loginPassword" placeholder="Enter password" required>
+
+      <button type="submit" class="primary-btn">Sign In</button>
     </form>
-    <p id="loginMessage"></p>
+
+    <button id="signupBtn" class="text-btn">Create Account</button>
+    <button id="forgotBtn" class="text-btn">Forgot Password?</button>
+
+    <p id="authMessage" class="message"></p>
   </div>
 </div>
 
 <div id="app" class="app hidden">
 
-  <aside class="sidebar">
-    <div class="brand">UTILITY<span>PRO</span></div>
-    <p class="side-label">MAIN MENU</p>
+  <!-- SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
 
-    <button class="nav active" data-page="dashboard">▦ Dashboard</button>
-    <button class="nav" data-page="electricity">⚡ Electricity</button>
-    <button class="nav" data-page="generator">⚙ Generators</button>
-    <button class="nav" data-page="fuel">⛽ Fuel Inventory</button>
-    <button class="nav" data-page="reports">▤ Reports</button>
-    <button class="nav" data-page="settings">⚙ Settings</button>
+    <div class="brand">
+      <div class="brand-icon">⚡</div>
+      <div>
+        <h3>UTILITY PRO</h3>
+        <small>Management System</small>
+      </div>
+    </div>
+
+    <div class="nav-label">MAIN MENU</div>
+
+    <nav>
+      <button class="nav-item active" data-page="dashboard">▦ Dashboard</button>
+      <button class="nav-item" data-page="generators">⚙ Generators</button>
+      <button class="nav-item" data-page="running">◷ Running Log</button>
+      <button class="nav-item" data-page="fuel">⛽ Fuel Management</button>
+      <button class="nav-item" data-page="electricity">ϟ PDB Meter</button>
+      <button class="nav-item" data-page="tariffs">৳ Electricity Tariff</button>
+      <button class="nav-item" data-page="analytics">▥ Analytics</button>
+      <button class="nav-item" data-page="logbook">☷ Historical Logbook</button>
+      <button class="nav-item" data-page="settings">⚙ Settings</button>
+    </nav>
 
     <div class="sidebar-bottom">
-      <div class="user-info">Private Office System</div>
-      <button id="logoutBtn" class="logout">Sign Out</button>
+      <div class="user-info">
+        <div class="avatar">U</div>
+        <div>
+          <strong id="userEmail">User</strong>
+          <small id="userRole">Administrator</small>
+        </div>
+      </div>
+      <button id="logoutBtn" class="logout-btn">↪ Logout</button>
     </div>
   </aside>
 
+  <!-- MAIN CONTENT -->
   <main class="main-content">
+
     <header class="topbar">
+      <button id="menuToggle" class="menu-toggle">☰</button>
       <div>
         <h2 id="pageTitle">Dashboard</h2>
-        <p>Industrial Utility & Energy Monitoring</p>
+        <small id="currentDate"></small>
       </div>
-      <div class="top-right">
-        <span id="todayDate"></span>
-        <span class="status-dot">● Online</span>
+      <div class="topbar-actions">
+        <span class="system-status">● System Online</span>
+        <button id="themeToggle" class="icon-btn">◐</button>
       </div>
     </header>
 
-    <!-- DASHBOARD -->
-    <section id="dashboard" class="page">
-      <div class="stats-grid">
-        <div class="stat-card">
-          <span>Transformer</span>
-          <h2>315 kVA</h2>
-          <small>Installed Capacity</small>
+    <div class="content">
+
+      <!-- DASHBOARD -->
+      <section id="dashboard" class="page active-page">
+
+        <div class="welcome">
+          <div>
+            <h2>Utility Overview</h2>
+            <p>Monitor your office utility and power infrastructure.</p>
+          </div>
+          <span class="period-label" id="dashboardPeriod"></span>
         </div>
-        <div class="stat-card">
-          <span>Today's Electricity</span>
-          <h2 id="dashUnits">0 kWh</h2>
-          <small>PDB Meter</small>
+
+        <h3 class="section-title">Generator Overview</h3>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span>Installed Generators</span>
+            <h2>03</h2>
+            <small>50 / 300 / 400 kVA</small>
+          </div>
+
+          <div class="stat-card">
+            <span>Total Running Hours</span>
+            <h2 id="totalHours">0.00 h</h2>
+            <small>Recorded hours</small>
+          </div>
+
+          <div class="stat-card">
+            <span>Monthly Fuel Consumption</span>
+            <h2 id="totalFuel">0.00 L</h2>
+            <small>Calculated consumption</small>
+          </div>
+
+          <div class="stat-card">
+            <span>Average Fuel Consumption</span>
+            <h2 id="averageFuel">0.00 L/h</h2>
+            <small>Monthly average</small>
+          </div>
         </div>
-        <div class="stat-card">
-          <span>Electricity Cost</span>
-          <h2 id="dashBill">৳0</h2>
-          <small>Estimated</small>
+
+        <h3 class="section-title">Generator Status</h3>
+
+        <div class="generator-grid" id="generatorCards"></div>
+
+        <h3 class="section-title">Electricity Overview</h3>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span>Total Consumption</span>
+            <h2 id="totalKwh">0 kWh</h2>
+            <small>Current month</small>
+          </div>
+
+          <div class="stat-card">
+            <span>Peak Consumption</span>
+            <h2 id="peakKwh">0 kWh</h2>
+            <small>Peak energy</small>
+          </div>
+
+          <div class="stat-card">
+            <span>Off-Peak Consumption</span>
+            <h2 id="offPeakKwh">0 kWh</h2>
+            <small>Off-peak energy</small>
+          </div>
+
+          <div class="stat-card">
+            <span>Estimated Electricity Bill</span>
+            <h2 id="electricityBill">৳0.00</h2>
+            <small>Estimated amount</small>
+          </div>
         </div>
-        <div class="stat-card">
-          <span>Generator Fuel</span>
-          <h2 id="dashFuel">0 L</h2>
-          <small>Today's Consumption</small>
+
+        <div class="content-grid">
+          <div class="panel">
+            <div class="panel-heading">
+              <h3>Monthly Electricity Consumption</h3>
+            </div>
+            <canvas id="electricityChart"></canvas>
+          </div>
+
+          <div class="panel">
+            <div class="panel-heading">
+              <h3>Generator Fuel Consumption</h3>
+            </div>
+            <canvas id="fuelChart"></canvas>
+          </div>
         </div>
-      </div>
 
-      <h3 class="section-title">Generator Overview</h3>
-      <div id="generatorCards" class="generator-grid"></div>
+      </section>
 
-      <div class="panel">
-        <h3>Electricity Consumption Trend</h3>
-        <canvas id="energyChart"></canvas>
-      </div>
-    </section>
-
-    <!-- ELECTRICITY -->
-    <section id="electricity" class="page hidden">
-      <div class="panel">
-        <h3>Daily PDB Meter Reading</h3>
-        <form id="electricityForm" class="form-grid">
-          <label>Date
-            <input id="elecDate" type="date" required>
-          </label>
-          <label>Peak Opening (kWh)
-            <input id="peakOpen" type="number" step="0.01" min="0" required>
-          </label>
-          <label>Peak Closing (kWh)
-            <input id="peakClose" type="number" step="0.01" min="0" required>
-          </label>
-          <label>Off-Peak Opening (kWh)
-            <input id="offOpen" type="number" step="0.01" min="0" required>
-          </label>
-          <label>Off-Peak Closing (kWh)
-            <input id="offClose" type="number" step="0.01" min="0" required>
-          </label>
-          <label>Peak Rate (৳/kWh)
-            <input id="peakRate" type="number" step="0.01" min="0" required>
-          </label>
-          <label>Off-Peak Rate (৳/kWh)
-            <input id="offRate" type="number" step="0.01" min="0" required>
-          </label>
-          <label class="full-width">Remarks
-            <input id="elecRemarks" type="text">
-          </label>
-          <button type="submit">Save Electricity Reading</button>
-        </form>
-
-        <div class="calculation-grid">
-          <div><span>Peak Units</span><strong id="peakUnits">0</strong></div>
-          <div><span>Off-Peak Units</span><strong id="offUnits">0</strong></div>
-          <div><span>Total Units</span><strong id="totalUnits">0</strong></div>
-          <div><span>Total Bill</span><strong id="totalCost">৳0</strong></div>
+      <!-- GENERATORS -->
+      <section id="generators" class="page">
+        <div class="page-heading">
+          <h2>Generator Management</h2>
+          <p>Generator information and operating status.</p>
         </div>
-      </div>
+        <div id="generatorManagement" class="generator-grid"></div>
+      </section>
 
-      <div class="panel">
-        <h3>Electricity History</h3>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Peak kWh</th>
-                <th>Off-Peak kWh</th>
-                <th>Total kWh</th>
-                <th>Bill</th>
-              </tr>
-            </thead>
-            <tbody id="electricityTable"></tbody>
-          </table>
+      <!-- RUNNING LOG -->
+      <section id="running" class="page">
+        <div class="page-heading">
+          <h2>Generator Running Log</h2>
+          <p>Daily generator hour meter records.</p>
         </div>
-      </div>
-    </section>
 
-    <!-- GENERATORS -->
-    <section id="generator" class="page hidden">
-      <div class="panel">
-        <h3>Daily Generator Log</h3>
-        <form id="generatorForm" class="form-grid">
+        <div class="panel">
+          <h3>Add Running Record</h3>
 
-          <label>Generator
-            <select id="generatorId" required>
-              <option value="GEN400">400 kVA</option>
-              <option value="GEN300">300 kVA</option>
-              <option value="GEN050">50 kVA</option>
+          <form id="runningForm" class="form-grid">
+
+            <div>
+              <label>Date</label>
+              <input type="date" id="runDate" required>
+            </div>
+
+            <div>
+              <label>Generator</label>
+              <select id="runGenerator" required></select>
+            </div>
+
+            <div>
+              <label>Starting Hour Meter</label>
+              <input type="number" id="startHour" min="0" step="0.01" required>
+            </div>
+
+            <div>
+              <label>Closing Hour Meter</label>
+              <input type="number" id="endHour" min="0" step="0.01" required>
+            </div>
+
+            <div>
+              <label>Starting Time</label>
+              <input type="time" id="startTime">
+            </div>
+
+            <div>
+              <label>Stopping Time</label>
+              <input type="time" id="stopTime">
+            </div>
+
+            <div>
+              <label>Operating Status</label>
+              <select id="runStatus">
+                <option>Completed</option>
+                <option>Running</option>
+                <option>Standby</option>
+                <option>Maintenance</option>
+              </select>
+            </div>
+
+            <div>
+              <label>Remarks</label>
+              <input type="text" id="runRemarks" placeholder="Optional remarks">
+            </div>
+
+            <div class="full-width">
+              <button class="primary-btn" type="submit">Save Running Record</button>
+            </div>
+          </form>
+
+          <p id="runCalculation" class="calculation"></p>
+        </div>
+      </section>
+
+      <!-- FUEL MANAGEMENT -->
+      <section id="fuel" class="page">
+        <div class="page-heading">
+          <h2>Fuel Management</h2>
+          <p>Diesel refill, fuel balance and efficiency tracking.</p>
+        </div>
+
+        <div class="panel">
+          <h3>Add Fuel Refill Record</h3>
+
+          <form id="fuelForm" class="form-grid">
+
+            <div>
+              <label>Refill Date</label>
+              <input type="date" id="fuelDate" required>
+            </div>
+
+            <div>
+              <label>Refill Time</label>
+              <input type="time" id="fuelTime">
+            </div>
+
+            <div>
+              <label>Generator</label>
+              <select id="fuelGenerator" required></select>
+            </div>
+
+            <div>
+              <label>Current Hour Meter</label>
+              <input type="number" id="fuelHour" min="0" step="0.01" required>
+            </div>
+
+            <div>
+              <label>Diesel Refilled (Liters)</label>
+              <input type="number" id="fuelQuantity" min="0.01" step="0.01" required>
+            </div>
+
+            <div>
+              <label>Previous Fuel Balance (L)</label>
+              <input type="number" id="previousBalance" min="0" step="0.01">
+            </div>
+
+            <div>
+              <label>Current Fuel Balance (L)</label>
+              <input type="number" id="currentBalance" min="0" step="0.01">
+            </div>
+
+            <div>
+              <label>Refill Type</label>
+              <select id="refillType">
+                <option value="partial">Partial</option>
+                <option value="full">Full</option>
+              </select>
+            </div>
+
+            <div>
+              <label>Tank Full at Start?</label>
+              <select id="fullStart">
+                <option value="no">No</option>
+                <option value="yes">Yes</option>
+              </select>
+            </div>
+
+            <div>
+              <label>Tank Full at Refill?</label>
+              <select id="fullEnd">
+                <option value="no">No</option>
+                <option value="yes">Yes</option>
+              </select>
+            </div>
+
+            <div>
+              <label>Remarks</label>
+              <input type="text" id="fuelRemarks">
+            </div>
+
+            <div class="full-width">
+              <button type="submit" class="primary-btn">Save Fuel Record</button>
+            </div>
+          </form>
+
+          <p id="fuelCalculation" class="calculation"></p>
+        </div>
+      </section>
+
+      <!-- ELECTRICITY -->
+      <section id="electricity" class="page">
+        <div class="page-heading">
+          <h2>PDB Transformer & ST Meter</h2>
+          <p>Daily electricity meter reading management.</p>
+        </div>
+
+        <div class="panel">
+          <h3>Daily Meter Reading</h3>
+
+          <form id="meterForm" class="form-grid">
+
+            <div>
+              <label>Reading Date</label>
+              <input type="date" id="meterDate" required>
+            </div>
+
+            <div>
+              <label>Total kWh Reading</label>
+              <input type="number" id="meterTotal" min="0" step="0.01" required>
+            </div>
+
+            <div>
+              <label>Peak kWh Reading</label>
+              <input type="number" id="meterPeak" min="0" step="0.01" required>
+            </div>
+
+            <div>
+              <label>Off-Peak kWh Reading</label>
+              <input type="number" id="meterOffPeak" min="0" step="0.01" required>
+            </div>
+
+            <div>
+              <label>Meter Adjustment (kWh)</label>
+              <input type="number" id="meterAdjustment" value="0" step="0.01">
+            </div>
+
+            <div>
+              <label>Remarks</label>
+              <input type="text" id="meterRemarks">
+            </div>
+
+            <div class="full-width">
+              <button class="primary-btn" type="submit">Save Meter Reading</button>
+            </div>
+          </form>
+
+          <p id="meterCalculation" class="calculation"></p>
+        </div>
+      </section>
+
+      <!-- TARIFF -->
+      <section id="tariffs" class="page">
+        <div class="page-heading">
+          <h2>Electricity Tariff Management</h2>
+          <p>Configure peak and off-peak electricity rates.</p>
+        </div>
+
+        <div class="panel">
+          <h3>Tariff Configuration</h3>
+
+          <form id="tariffForm" class="form-grid">
+
+            <div>
+              <label>Effective Date</label>
+              <input type="date" id="tariffDate" required>
+            </div>
+
+            <div>
+              <label>Peak Rate (BDT/kWh)</label>
+              <input type="number" id="peakRate" min="0" step="0.0001" required>
+            </div>
+
+            <div>
+              <label>Off-Peak Rate (BDT/kWh)</label>
+              <input type="number" id="offPeakRate" min="0" step="0.0001" required>
+            </div>
+
+            <div>
+              <label>Additional Charges (BDT)</label>
+              <input type="number" id="additionalCharges" min="0" value="0" step="0.01">
+            </div>
+
+            <div>
+              <label>Demand Charges (BDT)</label>
+              <input type="number" id="demandCharges" min="0" value="0" step="0.01">
+            </div>
+
+            <div>
+              <label>VAT (%)</label>
+              <input type="number" id="vatRate" min="0" value="0" step="0.01">
+            </div>
+
+            <div class="full-width">
+              <button type="submit" class="primary-btn">Save Tariff</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <h3>Tariff History</h3>
+          <div id="tariffHistory"></div>
+        </div>
+      </section>
+
+      <!-- ANALYTICS -->
+      <section id="analytics" class="page">
+        <div class="page-heading">
+          <h2>Analytics & Reports</h2>
+          <p>Monthly and yearly utility performance.</p>
+        </div>
+
+        <div class="panel">
+          <div class="filter-row">
+            <div>
+              <label>Report Month</label>
+              <input type="month" id="reportMonth">
+            </div>
+            <button id="generateReport" class="primary-btn">Generate Report</button>
+            <button id="exportCSV" class="secondary-btn">Export CSV</button>
+            <button id="printReport" class="secondary-btn">Print</button>
+          </div>
+        </div>
+
+        <div id="reportResults" class="stats-grid"></div>
+
+        <div class="panel">
+          <h3>Generator Performance</h3>
+          <div id="generatorReport"></div>
+        </div>
+
+        <div class="panel">
+          <h3>Electricity Performance</h3>
+          <canvas id="reportChart"></canvas>
+        </div>
+      </section>
+
+      <!-- LOGBOOK -->
+      <section id="logbook" class="page">
+        <div class="page-heading">
+          <h2>Historical Logbook</h2>
+          <p>Search and review all saved utility records.</p>
+        </div>
+
+        <div class="panel">
+          <div class="filter-row">
+            <input type="search" id="searchRecords" placeholder="Search records...">
+            <select id="recordFilter">
+              <option value="all">All Records</option>
+              <option value="running">Running Logs</option>
+              <option value="fuel">Fuel Refills</option>
+              <option value="meter">Meter Readings</option>
             </select>
-          </label>
+          </div>
 
-          <label>Date
-            <input id="genDate" type="date" required>
-          </label>
-
-          <label>Opening Hour Meter
-            <input id="openingHour" type="number" step="0.1" min="0" required>
-          </label>
-
-          <label>Closing Hour Meter
-            <input id="closingHour" type="number" step="0.1" min="0" required>
-          </label>
-
-          <label>Start Time
-            <input id="startTime" type="time">
-          </label>
-
-          <label>Stop Time
-            <input id="stopTime" type="time">
-          </label>
-
-          <label>Opening Fuel (L)
-            <input id="openingFuel" type="number" step="0.1" min="0" required>
-          </label>
-
-          <label>Refill Fuel (L)
-            <input id="refillFuel" type="number" step="0.1" min="0" value="0" required>
-          </label>
-
-          <label>Closing Fuel (L)
-            <input id="closingFuel" type="number" step="0.1" min="0" required>
-          </label>
-
-          <label>Opening kWh Meter
-            <input id="openingKwh" type="number" step="0.01" min="0">
-          </label>
-
-          <label>Closing kWh Meter
-            <input id="closingKwh" type="number" step="0.01" min="0">
-          </label>
-
-          <label>Average Load (%)
-            <input id="loadPercent" type="number" min="0" max="100" step="1">
-          </label>
-
-          <label class="full-width">Remarks
-            <input id="genRemarks" type="text">
-          </label>
-
-          <button type="submit">Save Generator Log</button>
-        </form>
-
-        <div class="calculation-grid">
-          <div><span>Running Hours</span><strong id="runningHours">0</strong></div>
-          <div><span>Fuel Consumed</span><strong id="fuelConsumed">0 L</strong></div>
-          <div><span>Fuel / Hour</span><strong id="fuelPerHour">0 L/H</strong></div>
-          <div><span>Fuel / kWh</span><strong id="fuelPerKwh">N/A</strong></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Record Type</th>
+                  <th>Generator / Meter</th>
+                  <th>Details</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="logbookBody"></tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      </section>
 
-      <div class="panel">
-        <h3>Generator Log History</h3>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Generator</th>
-                <th>Running H</th>
-                <th>Fuel (L)</th>
-                <th>L/H</th>
-                <th>Generated kWh</th>
-                <th>L/kWh</th>
-              </tr>
-            </thead>
-            <tbody id="generatorTable"></tbody>
-          </table>
+      <!-- SETTINGS -->
+      <section id="settings" class="page">
+        <div class="page-heading">
+          <h2>System Settings</h2>
+          <p>Configure system preferences and utility parameters.</p>
         </div>
-      </div>
-    </section>
 
-    <!-- FUEL INVENTORY -->
-    <section id="fuel" class="page hidden">
-      <div class="panel">
-        <h3>Fuel Refill Register</h3>
-        <form id="fuelForm" class="form-grid">
-          <label>Generator
-            <select id="fuelGenerator">
-              <option value="GEN400">400 kVA</option>
-              <option value="GEN300">300 kVA</option>
-              <option value="GEN050">50 kVA</option>
-            </select>
-          </label>
-          <label>Refill Date
-            <input id="refillDate" type="date" required>
-          </label>
-          <label>Quantity (Liter)
-            <input id="refillQuantity" type="number" min="0.01" step="0.01" required>
-          </label>
-          <label>Price Per Liter (৳)
-            <input id="fuelPrice" type="number" min="0" step="0.01" required>
-          </label>
-          <label>Supplier
-            <input id="supplier">
-          </label>
-          <label>Invoice Number
-            <input id="invoice">
-          </label>
-          <button type="submit">Save Fuel Refill</button>
-        </form>
-      </div>
+        <div class="panel">
+          <h3>General Settings</h3>
 
-      <div class="panel">
-        <h3>Fuel Inventory Summary</h3>
-        <div id="fuelInventory" class="stats-grid"></div>
-      </div>
+          <form id="settingsForm" class="form-grid">
+            <div>
+              <label>System Name</label>
+              <input id="systemName" value="Office Utility Management System">
+            </div>
 
-      <div class="panel">
-        <h3>Fuel Refill History</h3>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Generator</th>
-                <th>Quantity</th>
-                <th>Rate</th>
-                <th>Total Cost</th>
-              </tr>
-            </thead>
-            <tbody id="fuelTable"></tbody>
-          </table>
+            <div>
+              <label>Currency</label>
+              <input value="BDT" disabled>
+            </div>
+
+            <div>
+              <label>Time Zone</label>
+              <input value="Asia/Dhaka" disabled>
+            </div>
+
+            <div>
+              <label>Diesel Price (BDT/L)</label>
+              <input type="number" id="dieselPrice" min="0" step="0.01">
+            </div>
+
+            <div>
+              <label>50 kVA Tank Capacity (L)</label>
+              <input type="number" id="tank50" min="0">
+            </div>
+
+            <div>
+              <label>300 kVA Tank Capacity (L)</label>
+              <input type="number" id="tank300" min="0">
+            </div>
+
+            <div>
+              <label>400 kVA Tank Capacity (L)</label>
+              <input type="number" id="tank400" min="0">
+            </div>
+
+            <div class="full-width">
+              <button type="submit" class="primary-btn">Save Settings</button>
+            </div>
+          </form>
         </div>
-      </div>
-    </section>
 
-    <!-- REPORTS -->
-    <section id="reports" class="page hidden">
-      <div class="panel">
-        <h3>Reports & Analytics</h3>
-        <label>From Date
-          <input id="reportFrom" type="date">
-        </label>
-        <label>To Date
-          <input id="reportTo" type="date">
-        </label>
-        <button id="generateReport">Generate Report</button>
-        <button id="exportCSV" class="secondary-btn">Export CSV</button>
-        <div id="reportSummary" class="calculation-grid"></div>
-      </div>
-    </section>
+        <div class="panel">
+          <h3>Data Management</h3>
+          <button id="backupBtn" class="secondary-btn">Export Backup JSON</button>
+          <label class="secondary-btn file-label">
+            Import Backup JSON
+            <input type="file" id="restoreFile" accept=".json" hidden>
+          </label>
+          <button id="resetDemo" class="danger-btn">Clear Local Demo Data</button>
+          <p class="help-text">Local demo backup is not a substitute for a secure cloud database backup.</p>
+        </div>
+      </section>
 
-    <!-- SETTINGS -->
-    <section id="settings" class="page hidden">
-      <div class="panel">
-        <h3>System Configuration</h3>
-        <p>Update the default electricity tariffs.</p>
-        <form id="settingsForm" class="form-grid">
-          <label>Peak Rate (৳/kWh)
-            <input id="settingPeak" type="number" step="0.01" min="0" required>
-          </label>
-          <label>Off-Peak Rate (৳/kWh)
-            <input id="settingOff" type="number" step="0.01" min="0" required>
-          </label>
-          <button type="submit">Save Tariff Settings</button>
-        </form>
-      </div>
+    </div>
 
-      <div class="panel">
-        <h3>Fuel Benchmark Configuration</h3>
-        <p>Enter actual L/H data from the Perkins engine datasheet.</p>
-        <form id="benchmarkForm" class="form-grid">
-          <label>Generator
-            <select id="benchmarkGenerator">
-              <option value="GEN400">400 kVA</option>
-              <option value="GEN300">300 kVA</option>
-              <option value="GEN050">50 kVA</option>
-            </select>
-          </label>
-          <label>Load (%)
-            <select id="benchmarkLoad">
-              <option value="25">25%</option>
-              <option value="50">50%</option>
-              <option value="75">75%</option>
-              <option value="100">100%</option>
-            </select>
-          </label>
-          <label>Benchmark (L/H)
-            <input id="benchmarkLph" type="number" min="0.01" step="0.01" required>
-          </label>
-          <label>Datasheet Reference
-            <input id="benchmarkSource" placeholder="Engine model / datasheet">
-          </label>
-          <button type="submit">Save Benchmark</button>
-        </form>
-      </div>
-    </section>
+    <footer>
+      Office Utility Management System
+      <span>Version 1.0.0 | Asia/Dhaka</span>
+    </footer>
 
-    <footer>Office Utility Management System · Private Access</footer>
   </main>
 </div>
 
 <div id="toast" class="toast"></div>
 
 <script src="script.js"></script>
+
 </body>
 </html>
