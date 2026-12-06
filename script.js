@@ -1,753 +1,1503 @@
 
-/* ==========================================
+/* =====================================================
    OFFICE UTILITY MANAGEMENT SYSTEM
-   JavaScript Application
+   Main JavaScript Application
+   Version 1.0.0
+
+   Frontend: HTML + CSS + Vanilla JavaScript
+   Backend: Supabase
+   Currency: BDT
+   Timezone: Asia/Dhaka
+===================================================== */
+
+
+/* ==========================================
+   1. SUPABASE CONFIGURATION
 ========================================== */
 
-// 1. SUPABASE CONFIGURATION
+// এখানে তোমার Supabase Project URL এবং Anon/Publishable Key বসাবে.
+// Never put Supabase service_role key in frontend code.
+
 const SUPABASE_URL = "YOUR_SUPABASE_PROJECT_URL";
-const SUPABASE_ANON_KEY = "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY";
+const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_PUBLIC_KEY";
 
-const db = window.supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_ANON_KEY
-);
+const CLOUD_ENABLED =
+  SUPABASE_URL.startsWith("https://") &&
+  SUPABASE_ANON_KEY !== "YOUR_SUPABASE_ANON_PUBLIC_KEY" &&
+  typeof window.supabase !== "undefined";
 
-// 2. GLOBAL DATA
-let electricityData = [];
-let generatorData = [];
-let refillData = [];
-let benchmarkData = [];
-let energyChart = null;
+let db = null;
 
-const generators = {
-  GEN400: { name: "400 kVA", capacity: 400 },
-  GEN300: { name: "300 kVA", capacity: 300 },
-  GEN050: { name: "50 kVA", capacity: 50 }
+if (CLOUD_ENABLED) {
+  db = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY
+  );
+}
+
+
+/* ==========================================
+   2. GENERATOR CONFIGURATION
+========================================== */
+
+const GENERATORS = [
+  { id: "G50", name: "Generator 01", capacity: 50 },
+  { id: "G300", name: "Generator 02", capacity: 300 },
+  { id: "G400", name: "Generator 03", capacity: 400 }
+];
+
+const DEFAULT_DATA = {
+  running: [],
+  fuel: [],
+  meter: [],
+  tariffs: [],
+  settings: {
+    dieselPrice: 0,
+    tank50: 0,
+    tank300: 0,
+    tank400: 0,
+    systemName: "Office Utility Management System"
+  }
 };
+
+let data = structuredClone(DEFAULT_DATA);
+let currentUser = null;
+let electricityChart = null;
+let fuelChart = null;
+let reportChart = null;
+
+
+/* ==========================================
+   3. GENERAL HELPERS
+========================================== */
 
 const $ = id => document.getElementById(id);
 
-const number = id => Number($(id).value || 0);
+const number = value => {
+  const result = Number(value);
+  return Number.isFinite(result) ? result : 0;
+};
 
 const money = value =>
-  "৳" + Number(value || 0).toLocaleString("en-BD", {
+  "৳" + number(value).toLocaleString("en-BD", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
   });
 
-const fmt = value =>
-  Number(value || 0).toLocaleString("en-BD", {
-    maximumFractionDigits: 2
-  });
+const liters = value =>
+  number(value).toFixed(2) + " L";
+
+const hours = value =>
+  number(value).toFixed(2) + " h";
 
 const today = () => {
-  const d = new Date();
-  const offset = d.getTimezoneOffset();
-  return new Date(d.getTime() - offset * 60000)
-    .toISOString().slice(0, 10);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Dhaka",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(new Date());
+
+  return parts;
 };
 
-// 3. USER INTERFACE
-function toast(message, error = false) {
-  const el = $("toast");
-  el.textContent = message;
-  el.className = error ? "toast error" : "toast";
-  el.style.display = "block";
+const currentMonth = () => today().slice(0, 7);
 
-  setTimeout(() => {
-    el.style.display = "none";
-  }, 3500);
+const escapeHTML = value =>
+  String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+
+function uid() {
+  return crypto.randomUUID();
 }
 
-function setButtonLoading(form, loading) {
-  const btn = form.querySelector('button[type="submit"]');
-  if (btn) {
-    btn.disabled = loading;
-    btn.dataset.oldText ??= btn.textContent;
-    btn.textContent = loading ? "Saving..." : btn.dataset.oldText;
+function notify(message, error = false) {
+  const toast = $("toast");
+
+  toast.textContent = message;
+  toast.classList.toggle("error", error);
+  toast.classList.add("show");
+
+  setTimeout(() => {
+    toast.classList.remove("show");
+  }, 2800);
+}
+
+function validateDate(date) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    !Number.isNaN(Date.parse(date + "T00:00:00"));
+}
+
+function monthOf(date) {
+  return String(date || "").slice(0, 7);
+}
+
+function generatorName(id) {
+  return GENERATORS.find(g => g.id === id)?.name || id;
+}
+
+function getGenerator(id) {
+  return GENERATORS.find(g => g.id === id);
+}
+
+function monthRecords(records, month) {
+  return records.filter(r => monthOf(r.date) === month);
+}
+
+
+/* ==========================================
+   4. LOCAL DEMO STORAGE
+========================================== */
+
+// Local mode is for preview/testing only.
+// It is NOT a secure multi-user database.
+
+function loadLocalData() {
+  try {
+    const saved = localStorage.getItem("utility_management_data");
+
+    if (saved) {
+      const parsed = JSON.parse(saved);
+
+      data = {
+        ...structuredClone(DEFAULT_DATA),
+        ...parsed,
+        settings: {
+          ...DEFAULT_DATA.settings,
+          ...(parsed.settings || {})
+        }
+      };
+    }
+  } catch (error) {
+    console.error(error);
+    notify("Could not load local data.", true);
   }
 }
 
-function handleError(error) {
-  console.error(error);
-  toast(error.message || "Something went wrong.", true);
+function saveLocalData() {
+  if (CLOUD_ENABLED) return;
+
+  localStorage.setItem(
+    "utility_management_data",
+    JSON.stringify(data)
+  );
+}
+
+
+/* ==========================================
+   5. CLOUD DATABASE
+========================================== */
+
+// Supabase table required:
+// utility_records
+// id, user_id, record_type, record_date,
+// payload, created_at, updated_at
+
+async function loadCloudData() {
+  const { data: records, error } = await db
+    .from("utility_records")
+    .select("*");
+
+  if (error) throw error;
+
+  const fresh = structuredClone(DEFAULT_DATA);
+
+  for (const record of records || []) {
+    if (
+      ["running", "fuel", "meter", "tariffs"].includes(
+        record.record_type
+      )
+    ) {
+      fresh[record.record_type].push({
+        ...record.payload,
+        id: record.id,
+        date: record.record_date
+      });
+    }
+
+    if (record.record_type === "settings") {
+      fresh.settings = {
+        ...fresh.settings,
+        ...record.payload
+      };
+    }
+  }
+
+  data = fresh;
+}
+
+async function saveCloudRecord(type, record) {
+  const payload = { ...record };
+  delete payload.id;
+  delete payload.date;
+
+  const { data: saved, error } = await db
+    .from("utility_records")
+    .insert({
+      user_id: currentUser.id,
+      record_type: type,
+      record_date: record.date,
+      payload
+    })
+    .select()
+    .single();
+
+  if (error) throw error;
+
+  return saved;
+}
+
+async function deleteCloudRecord(id) {
+  const { error } = await db
+    .from("utility_records")
+    .delete()
+    .eq("id", id);
+
+  if (error) throw error;
+}
+
+async function persistRecord(type, record) {
+  if (CLOUD_ENABLED) {
+    const saved = await saveCloudRecord(type, record);
+    record.id = saved.id;
+    record.created_at = saved.created_at;
+  } else {
+    record.id = record.id || uid();
+    record.created_at = new Date().toISOString();
+    saveLocalData();
+  }
+}
+
+async function deleteRecord(type, id) {
+  if (CLOUD_ENABLED) {
+    await deleteCloudRecord(id);
+  }
+
+  data[type] = data[type].filter(r => r.id !== id);
+  saveLocalData();
+}
+
+
+/* ==========================================
+   6. AUTHENTICATION
+========================================== */
+
+function showLogin() {
+  $("loginScreen").classList.remove("hidden");
+  $("app").classList.add("hidden");
 }
 
 function showApp() {
   $("loginScreen").classList.add("hidden");
   $("app").classList.remove("hidden");
-  $("todayDate").textContent = today();
+
+  $("userEmail").textContent =
+    currentUser?.email || "Demo User";
+
+  $("userRole").textContent =
+    CLOUD_ENABLED ? "Authenticated User" : "Local Demo Mode";
 }
 
-function showLogin() {
-  $("app").classList.add("hidden");
-  $("loginScreen").classList.remove("hidden");
+async function initializeAuth() {
+  if (!CLOUD_ENABLED) {
+    // Preview mode: no real authentication.
+    // Configure Supabase before production deployment.
+    loadLocalData();
+    currentUser = { email: "Demo User", id: "local-demo" };
+    showApp();
+    initializeApplication();
+    return;
+  }
+
+  const { data: sessionData } = await db.auth.getSession();
+
+  currentUser = sessionData.session?.user || null;
+
+  if (currentUser) {
+    try {
+      await loadCloudData();
+      showApp();
+      initializeApplication();
+    } catch (error) {
+      notify("Database connection failed: " + error.message, true);
+      showLogin();
+    }
+  } else {
+    showLogin();
+  }
+
+  db.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT") {
+      currentUser = null;
+      showLogin();
+    }
+  });
 }
 
-// 4. AUTHENTICATION
-$("loginForm").addEventListener("submit", async e => {
-  e.preventDefault();
+$("loginForm").addEventListener("submit", async event => {
+  event.preventDefault();
 
-  const email = $("email").value.trim();
-  const password = $("password").value;
+  if (!CLOUD_ENABLED) {
+    notify("Configure Supabase to enable real login.", true);
+    return;
+  }
 
-  $("loginMessage").textContent = "Signing in...";
+  const email = $("loginEmail").value.trim();
+  const password = $("loginPassword").value;
 
-  const { error } = await db.auth.signInWithPassword({
+  const { data: result, error } = await db.auth.signInWithPassword({
     email,
     password
   });
 
   if (error) {
-    $("loginMessage").textContent = error.message;
+    $("authMessage").textContent = error.message;
     return;
   }
 
-  $("loginMessage").textContent = "";
-  await initializeApp();
+  currentUser = result.user;
+
+  try {
+    await loadCloudData();
+    showApp();
+    initializeApplication();
+  } catch (err) {
+    notify(err.message, true);
+  }
+});
+
+$("signupBtn").addEventListener("click", async () => {
+  if (!CLOUD_ENABLED) {
+    notify("Connect Supabase first.", true);
+    return;
+  }
+
+  const email = $("loginEmail").value.trim();
+  const password = $("loginPassword").value;
+
+  if (!email || password.length < 8) {
+    notify("Enter email and a password of at least 8 characters.", true);
+    return;
+  }
+
+  const { error } = await db.auth.signUp({
+    email,
+    password
+  });
+
+  notify(
+    error ? error.message : "Check your email for verification."
+  );
+});
+
+$("forgotBtn").addEventListener("click", async () => {
+  if (!CLOUD_ENABLED) {
+    notify("Configure Supabase first.", true);
+    return;
+  }
+
+  const email = $("loginEmail").value.trim();
+
+  if (!email) {
+    notify("Enter your email address first.", true);
+    return;
+  }
+
+  const { error } = await db.auth.resetPasswordForEmail(email, {
+    redirectTo: window.location.origin
+  });
+
+  notify(error ? error.message : "Password reset email sent.");
 });
 
 $("logoutBtn").addEventListener("click", async () => {
-  const { error } = await db.auth.signOut();
-  if (error) return handleError(error);
+  if (CLOUD_ENABLED) {
+    const { error } = await db.auth.signOut();
+    if (error) return notify(error.message, true);
+  }
+
+  currentUser = null;
   showLogin();
 });
 
-async function checkSession() {
-  const { data, error } = await db.auth.getSession();
-  if (error) return handleError(error);
 
-  if (data.session) {
-    await initializeApp();
-  } else {
-    showLogin();
-  }
-}
+/* ==========================================
+   7. NAVIGATION
+========================================== */
 
-db.auth.onAuthStateChange((event, session) => {
-  if (event === "SIGNED_OUT") showLogin();
-});
-
-// 5. PAGE NAVIGATION
-document.querySelectorAll(".nav").forEach(button => {
+document.querySelectorAll(".nav-item").forEach(button => {
   button.addEventListener("click", () => {
-    document.querySelectorAll(".nav").forEach(b =>
-      b.classList.remove("active")
+    const page = button.dataset.page;
+
+    document.querySelectorAll(".nav-item").forEach(item =>
+      item.classList.remove("active")
+    );
+
+    document.querySelectorAll(".page").forEach(item =>
+      item.classList.remove("active-page")
     );
 
     button.classList.add("active");
-
-    document.querySelectorAll(".page").forEach(p =>
-      p.classList.add("hidden")
-    );
-
-    const page = button.dataset.page;
-    $(page).classList.remove("hidden");
+    $(page).classList.add("active-page");
 
     $("pageTitle").textContent =
-      button.textContent.replace(/^[^\w]*/, "").trim();
+      button.textContent.trim();
 
-    if (page === "reports") loadData();
+    $("sidebar").classList.remove("open");
+
+    if (page === "analytics") generateReport();
+    if (page === "logbook") renderLogbook();
+    if (page === "tariffs") renderTariffs();
+    if (page === "dashboard") renderDashboard();
   });
 });
 
-// 6. LOAD ALL DATABASE DATA
-async function loadData() {
-  try {
-    const results = await Promise.all([
-      db.from("electricity_logs").select("*").order("log_date", { ascending: false }),
-      db.from("generator_logs").select("*").order("log_date", { ascending: false }),
-      db.from("fuel_refills").select("*").order("refill_date", { ascending: false }),
-      db.from("fuel_benchmarks").select("*")
-    ]);
-
-    results.forEach(result => {
-      if (result.error) throw result.error;
-    });
-
-    electricityData = results[0].data || [];
-    generatorData = results[1].data || [];
-    refillData = results[2].data || [];
-    benchmarkData = results[3].data || [];
-
-    renderAll();
-  } catch (error) {
-    handleError(error);
-  }
-}
-
-async function initializeApp() {
-  showApp();
-
-  $("elecDate").value = today();
-  $("genDate").value = today();
-  $("refillDate").value = today();
-
-  await loadSettings();
-  await loadData();
-}
-
-// 7. ELECTRICITY CALCULATOR
-function calculateElectricity() {
-  const peak = number("peakClose") - number("peakOpen");
-  const off = number("offClose") - number("offOpen");
-
-  const peakCost = peak * number("peakRate");
-  const offCost = off * number("offRate");
-
-  $("peakUnits").textContent = fmt(peak);
-  $("offUnits").textContent = fmt(off);
-  $("totalUnits").textContent = fmt(peak + off);
-  $("totalCost").textContent = money(peakCost + offCost);
-
-  return { peak, off, peakCost, offCost };
-}
-
-[
-  "peakOpen", "peakClose", "offOpen",
-  "offClose", "peakRate", "offRate"
-].forEach(id => {
-  $(id).addEventListener("input", calculateElectricity);
+$("menuToggle").addEventListener("click", () => {
+  $("sidebar").classList.toggle("open");
 });
 
-// Load latest saved tariffs
-async function loadSettings() {
-  const { data, error } = await db
-    .from("system_settings")
-    .select("*")
-    .eq("setting_key", "tariffs")
-    .maybeSingle();
+$("themeToggle").addEventListener("click", () => {
+  document.body.classList.toggle("dark");
 
-  if (error) throw error;
-
-  if (data) {
-    $("peakRate").value = data.setting_value.peak_rate || 0;
-    $("offRate").value = data.setting_value.offpeak_rate || 0;
-    $("settingPeak").value = data.setting_value.peak_rate || 0;
-    $("settingOff").value = data.setting_value.offpeak_rate || 0;
-  }
-}
-
-$("electricityForm").addEventListener("submit", async e => {
-  e.preventDefault();
-
-  const form = e.currentTarget;
-  setButtonLoading(form, true);
-
-  try {
-    const values = calculateElectricity();
-
-    const peakOpen = number("peakOpen");
-    const peakClose = number("peakClose");
-    const offOpen = number("offOpen");
-    const offClose = number("offClose");
-
-    if (values.peak < 0 || values.off < 0) {
-      throw new Error("Closing reading cannot be less than opening reading.");
-    }
-
-    const payload = {
-      log_date: $("elecDate").value,
-      peak_open: peakOpen,
-      peak_close: peakClose,
-      offpeak_open: offOpen,
-      offpeak_close: offClose,
-      peak_rate: number("peakRate"),
-      offpeak_rate: number("offRate"),
-      remarks: $("elecRemarks").value
-    };
-
-    const { error } = await db
-      .from("electricity_logs")
-      .upsert(payload, { onConflict: "log_date" });
-
-    if (error) throw error;
-
-    toast("Electricity reading saved.");
-    form.reset();
-    $("elecDate").value = today();
-    calculateElectricity();
-    await loadData();
-  } catch (error) {
-    handleError(error);
-  } finally {
-    setButtonLoading(form, false);
-  }
-});
-
-// 8. GENERATOR CALCULATOR
-function calculateGenerator() {
-  const hours = number("closingHour") - number("openingHour");
-
-  const fuel =
-    number("openingFuel") +
-    number("refillFuel") -
-    number("closingFuel");
-
-  const kwh =
-    number("closingKwh") - number("openingKwh");
-
-  const lph = hours > 0 ? fuel / hours : 0;
-  const lpkwh = kwh > 0 ? fuel / kwh : null;
-
-  $("runningHours").textContent = fmt(hours) + " H";
-  $("fuelConsumed").textContent = fmt(fuel) + " L";
-  $("fuelPerHour").textContent = fmt(lph) + " L/H";
-  $("fuelPerKwh").textContent =
-    lpkwh === null ? "N/A" : fmt(lpkwh) + " L/kWh";
-
-  return { hours, fuel, kwh, lph, lpkwh };
-}
-
-[
-  "openingHour", "closingHour",
-  "openingFuel", "refillFuel", "closingFuel",
-  "openingKwh", "closingKwh"
-].forEach(id => {
-  $(id).addEventListener("input", calculateGenerator);
-});
-
-$("generatorForm").addEventListener("submit", async e => {
-  e.preventDefault();
-
-  const form = e.currentTarget;
-  setButtonLoading(form, true);
-
-  try {
-    const c = calculateGenerator();
-
-    if (c.hours < 0 || c.fuel < 0) {
-      throw new Error("Invalid hour meter or fuel readings.");
-    }
-
-    const openKwh = $("openingKwh").value;
-    const closeKwh = $("closingKwh").value;
-
-    if ((openKwh === "") !== (closeKwh === "")) {
-      throw new Error("Enter both kWh readings or leave both blank.");
-    }
-
-    if (openKwh !== "" && c.kwh < 0) {
-      throw new Error("Closing kWh cannot be less than opening kWh.");
-    }
-
-    if (c.hours === 0 && c.fuel > 0) {
-      throw new Error("Running hours are zero but fuel consumption is positive.");
-    }
-
-    const payload = {
-      generator_id: $("generatorId").value,
-      log_date: $("genDate").value,
-      opening_hour: number("openingHour"),
-      closing_hour: number("closingHour"),
-      start_time: $("startTime").value || null,
-      stop_time: $("stopTime").value || null,
-      opening_fuel: number("openingFuel"),
-      refill_liters: number("refillFuel"),
-      closing_fuel: number("closingFuel"),
-      opening_kwh: openKwh === "" ? null : Number(openKwh),
-      closing_kwh: closeKwh === "" ? null : Number(closeKwh),
-      load_percent: $("loadPercent").value === ""
-        ? null : number("loadPercent"),
-      remarks: $("genRemarks").value
-    };
-
-    const { error } = await db
-      .from("generator_logs")
-      .upsert(payload, {
-        onConflict: "generator_id,log_date"
-      });
-
-    if (error) throw error;
-
-    toast("Generator log saved.");
-    form.reset();
-    $("genDate").value = today();
-    calculateGenerator();
-    await loadData();
-  } catch (error) {
-    handleError(error);
-  } finally {
-    setButtonLoading(form, false);
-  }
-});
-
-// 9. FUEL REFILL REGISTER
-$("fuelForm").addEventListener("submit", async e => {
-  e.preventDefault();
-
-  const form = e.currentTarget;
-  setButtonLoading(form, true);
-
-  try {
-    const payload = {
-      generator_id: $("fuelGenerator").value,
-      refill_date: $("refillDate").value,
-      quantity_liters: number("refillQuantity"),
-      price_per_liter: number("fuelPrice"),
-      supplier: $("supplier").value,
-      invoice_number: $("invoice").value
-    };
-
-    if (payload.quantity_liters <= 0) {
-      throw new Error("Enter a valid refill quantity.");
-    }
-
-    const { error } = await db
-      .from("fuel_refills")
-      .insert(payload);
-
-    if (error) throw error;
-
-    toast("Fuel refill recorded.");
-    form.reset();
-    $("refillDate").value = today();
-    await loadData();
-  } catch (error) {
-    handleError(error);
-  } finally {
-    setButtonLoading(form, false);
-  }
-});
-
-// 10. SETTINGS
-$("settingsForm").addEventListener("submit", async e => {
-  e.preventDefault();
-
-  try {
-    const { error } = await db
-      .from("system_settings")
-      .upsert({
-        setting_key: "tariffs",
-        setting_value: {
-          peak_rate: number("settingPeak"),
-          offpeak_rate: number("settingOff")
-        },
-        updated_at: new Date().toISOString()
-      });
-
-    if (error) throw error;
-
-    $("peakRate").value = number("settingPeak");
-    $("offRate").value = number("settingOff");
-
-    calculateElectricity();
-    toast("Tariff settings saved.");
-  } catch (error) {
-    handleError(error);
-  }
-});
-
-// 11. BENCHMARK SETTINGS
-$("benchmarkForm").addEventListener("submit", async e => {
-  e.preventDefault();
-
-  try {
-    const payload = {
-      generator_id: $("benchmarkGenerator").value,
-      load_percent: number("benchmarkLoad"),
-      benchmark_lph: number("benchmarkLph"),
-      source_reference: $("benchmarkSource").value,
-      updated_at: new Date().toISOString()
-    };
-
-    const { error } = await db
-      .from("fuel_benchmarks")
-      .upsert(payload, {
-        onConflict: "generator_id,load_percent"
-      });
-
-    if (error) throw error;
-
-    toast("Fuel benchmark saved.");
-    e.currentTarget.reset();
-    await loadData();
-  } catch (error) {
-    handleError(error);
-  }
-});
-
-// 12. DASHBOARD RENDERING
-function renderAll() {
-  renderElectricity();
-  renderGenerators();
-  renderFuel();
-  renderDashboard();
-  renderChart();
-}
-
-function renderDashboard() {
-  const todayElec = electricityData.find(
-    x => x.log_date === today()
+  localStorage.setItem(
+    "utility_theme",
+    document.body.classList.contains("dark") ? "dark" : "light"
   );
+});
 
-  $("dashUnits").textContent =
-    fmt(todayElec?.total_units || 0) + " kWh";
 
-  $("dashBill").textContent =
-    money(todayElec?.total_cost || 0);
+/* ==========================================
+   8. GENERATOR SELECT OPTIONS
+========================================== */
 
-  const dailyFuel = generatorData
-    .filter(x => x.log_date === today())
-    .reduce((sum, x) => sum + Number(x.fuel_consumed || 0), 0);
+function populateGeneratorSelects() {
+  const options = GENERATORS.map(g =>
+    `<option value="${g.id}">
+      ${g.name} - ${g.capacity} kVA
+    </option>`
+  ).join("");
 
-  $("dashFuel").textContent = fmt(dailyFuel) + " L";
+  $("runGenerator").innerHTML = options;
+  $("fuelGenerator").innerHTML = options;
+}
 
-  const names = {
-    GEN400: "400 kVA",
-    GEN300: "300 kVA",
-    GEN050: "50 kVA"
+function renderGeneratorCards() {
+  const html = GENERATORS.map(g => {
+    const runs = data.running.filter(r => r.generator === g.id);
+    const totalHours = runs.reduce((s, r) => s + number(r.duration), 0);
+
+    const lastRun = [...runs].sort((a, b) =>
+      b.date.localeCompare(a.date)
+    )[0];
+
+    return `
+      <div class="generator-card">
+        <h3>${g.name}</h3>
+        <div class="capacity">${g.capacity} kVA Generator</div>
+        <div class="generator-value">${hours(totalHours)}</div>
+        <small>Recorded running hours</small>
+        <p style="margin-top:12px">
+          <span class="status ${lastRun?.status === "Standby" ? "standby" : ""}">
+            ${escapeHTML(lastRun?.status || "No Record")}
+          </span>
+        </p>
+        <p class="help-text">
+          Last record: ${lastRun?.date || "Not available"}
+        </p>
+      </div>
+    `;
+  }).join("");
+
+  $("generatorCards").innerHTML = html;
+  $("generatorManagement").innerHTML = html;
+}
+
+
+/* ==========================================
+   9. RUNNING HOURS
+========================================== */
+
+$("runningForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const date = $("runDate").value;
+  const generator = $("runGenerator").value;
+  const start = number($("startHour").value);
+  const end = number($("endHour").value);
+
+  if (!validateDate(date) || end < start) {
+    return notify("Invalid date or hour meter reading.", true);
+  }
+
+  const previous = data.running
+    .filter(r => r.generator === generator && r.date < date)
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+
+  if (previous && start < number(previous.end)) {
+    return notify(
+      "Starting meter is lower than the previous closing meter. Check for reset or rollover.",
+      true
+    );
+  }
+
+  const duration = end - start;
+
+  const record = {
+    date,
+    generator,
+    start,
+    end,
+    duration,
+    startTime: $("startTime").value,
+    stopTime: $("stopTime").value,
+    status: $("runStatus").value,
+    remarks: $("runRemarks").value,
+    createdBy: currentUser?.email || "Demo"
   };
 
-  $("generatorCards").innerHTML =
-    Object.entries(names).map(([id, name]) => {
-      const last = generatorData.find(
-        x => x.generator_id === id
+  try {
+    await persistRecord("running", record);
+    data.running.push(record);
+
+    saveLocalData();
+    $("runningForm").reset();
+
+    $("runCalculation").textContent =
+      "Calculated Running Hours: " + hours(duration);
+
+    refreshApplication();
+    notify("Running record saved successfully.");
+  } catch (error) {
+    notify(error.message, true);
+  }
+});
+
+
+/* ==========================================
+   10. FUEL CONSUMPTION
+========================================== */
+
+// Actual fuel consumption:
+// Previous Balance + Refill - Current Balance
+
+function calculateFuelConsumption(record) {
+  if (
+    record.previousBalance !== null &&
+    record.currentBalance !== null &&
+    record.previousBalance !== undefined &&
+    record.currentBalance !== undefined
+  ) {
+    return number(record.previousBalance) +
+      number(record.quantity) -
+      number(record.currentBalance);
+  }
+
+  if (
+    record.refillType === "full" &&
+    record.fullStart === "yes" &&
+    record.fullEnd === "yes"
+  ) {
+    return number(record.quantity);
+  }
+
+  return null;
+}
+
+function previousFuelEvent(generator, date) {
+  return data.fuel
+    .filter(r => r.generator === generator && r.date < date)
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+}
+
+$("fuelForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const generator = $("fuelGenerator").value;
+  const date = $("fuelDate").value;
+  const hourMeter = number($("fuelHour").value);
+  const quantity = number($("fuelQuantity").value);
+
+  if (!validateDate(date) || quantity <= 0) {
+    return notify("Enter a valid date and fuel quantity.", true);
+  }
+
+  const previous = previousFuelEvent(generator, date);
+
+  if (previous && hourMeter < number(previous.hourMeter)) {
+    return notify("Hour meter is lower than previous refill reading.", true);
+  }
+
+  const previousBalanceValue = $("previousBalance").value;
+  const currentBalanceValue = $("currentBalance").value;
+
+  const previousBalance =
+    previousBalanceValue === "" ? null : number(previousBalanceValue);
+
+  const currentBalance =
+    currentBalanceValue === "" ? null : number(currentBalanceValue);
+
+  if (
+    previousBalance !== null &&
+    currentBalance !== null &&
+    (previousBalance < 0 || currentBalance < 0)
+  ) {
+    return notify("Fuel balance cannot be negative.", true);
+  }
+
+  const record = {
+    date,
+    time: $("fuelTime").value,
+    generator,
+    hourMeter,
+    quantity,
+    previousBalance,
+    currentBalance,
+    refillType: $("refillType").value,
+    fullStart: $("fullStart").value,
+    fullEnd: $("fullEnd").value,
+    remarks: $("fuelRemarks").value
+  };
+
+  const consumption = calculateFuelConsumption(record);
+
+  if (consumption !== null && consumption < 0) {
+    return notify("Calculated fuel consumption is negative. Check balances.", true);
+  }
+
+  try {
+    await persistRecord("fuel", record);
+    data.fuel.push(record);
+
+    saveLocalData();
+
+    $("fuelForm").reset();
+
+    $("fuelCalculation").textContent =
+      consumption === null
+        ? "Fuel consumption pending: enter valid balance information or verify full-to-full conditions."
+        : "Calculated Fuel Consumption: " + liters(consumption);
+
+    refreshApplication();
+    notify("Fuel refill record saved.");
+  } catch (error) {
+    notify(error.message, true);
+  }
+});
+
+
+/* ==========================================
+   11. FUEL ANALYTICS
+========================================== */
+
+function getFuelStats(generator, month = null) {
+  const refills = data.fuel
+    .filter(r =>
+      r.generator === generator &&
+      (!month || monthOf(r.date) <= month)
+    )
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  let totalFuel = 0;
+  let totalHours = 0;
+  let validIntervals = 0;
+
+  refills.forEach((record, index) => {
+    const consumption = calculateFuelConsumption(record);
+
+    if (consumption === null) return;
+
+    const previous = [...data.fuel]
+      .filter(r =>
+        r.generator === generator &&
+        r.date < record.date
+      )
+      .sort((a, b) => b.date.localeCompare(a.date))[0];
+
+    if (!previous) return;
+
+    const intervalHours =
+      number(record.hourMeter) - number(previous.hourMeter);
+
+    if (intervalHours < 0 || consumption < 0) return;
+
+    totalFuel += consumption;
+    totalHours += intervalHours;
+    validIntervals++;
+  });
+
+  return {
+    totalFuel,
+    totalHours,
+    lph: totalHours > 0 ? totalFuel / totalHours : 0,
+    hpl: totalFuel > 0 ? totalHours / totalFuel : 0,
+    intervals: validIntervals
+  };
+}
+
+
+/* ==========================================
+   12. PDB ELECTRICITY METER
+========================================== */
+
+function getPreviousMeter(date) {
+  return data.meter
+    .filter(r => r.date < date)
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+}
+
+$("meterForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const date = $("meterDate").value;
+
+  const total = number($("meterTotal").value);
+  const peak = number($("meterPeak").value);
+  const offPeak = number($("meterOffPeak").value);
+  const adjustment = number($("meterAdjustment").value);
+
+  if (!validateDate(date)) {
+    return notify("Invalid meter reading date.", true);
+  }
+
+  if (peak + offPeak < 0 || total < 0) {
+    return notify("Meter readings cannot be negative.", true);
+  }
+
+  const previous = getPreviousMeter(date);
+
+  if (previous) {
+    if (
+      total < previous.total ||
+      peak < previous.peak ||
+      offPeak < previous.offPeak
+    ) {
+      return notify(
+        "Meter reading decreased. Configure meter replacement or reset before entry.",
+        true
       );
+    }
+  }
 
-      const status = id === "GEN050" ? "Offline" : "Active";
+  const record = {
+    date,
+    total,
+    peak,
+    offPeak,
+    adjustment,
+    remarks: $("meterRemarks").value
+  };
 
-      return `
-        <div class="generator-card">
-          <h3>${name} Generator</h3>
-          <p>Last Running Hours: ${fmt(last?.running_hours)} H</p>
-          <p>Last Fuel Consumption: ${fmt(last?.fuel_consumed)} L</p>
-          <p>Last Fuel Ratio: ${
-            last && Number(last.running_hours) > 0
-              ? fmt(last.fuel_consumed / last.running_hours) + " L/H"
-              : "N/A"
-          }</p>
-          <span class="status ${status === "Offline" ? "offline" : ""}">
-            ${status}
-          </span>
-        </div>
-      `;
-    }).join("");
+  const previousTotal = previous ? number(previous.total) : 0;
+  const previousPeak = previous ? number(previous.peak) : 0;
+  const previousOff = previous ? number(previous.offPeak) : 0;
+
+  record.dailyTotal = total - previousTotal;
+  record.dailyPeak = peak - previousPeak;
+  record.dailyOffPeak = offPeak - previousOff;
+
+  record.mismatch =
+    record.dailyPeak + record.dailyOffPeak -
+    record.dailyTotal - adjustment;
+
+  try {
+    await persistRecord("meter", record);
+    data.meter.push(record);
+
+    saveLocalData();
+
+    $("meterForm").reset();
+
+    const tolerance = 0.05;
+
+    $("meterCalculation").textContent =
+      `Total: ${record.dailyTotal.toFixed(2)} kWh | ` +
+      `Peak: ${record.dailyPeak.toFixed(2)} kWh | ` +
+      `Off-Peak: ${record.dailyOffPeak.toFixed(2)} kWh | ` +
+      (Math.abs(record.mismatch) > tolerance
+        ? "WARNING: Meter readings do not reconcile."
+        : "Meter readings reconciled.");
+
+    refreshApplication();
+    notify("Meter reading saved.");
+  } catch (error) {
+    notify(error.message, true);
+  }
+});
+
+
+/* ==========================================
+   13. TARIFF MANAGEMENT
+========================================== */
+
+$("tariffForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const record = {
+    date: $("tariffDate").value,
+    peakRate: number($("peakRate").value),
+    offPeakRate: number($("offPeakRate").value),
+    additionalCharges: number($("additionalCharges").value),
+    demandCharges: number($("demandCharges").value),
+    vatRate: number($("vatRate").value)
+  };
+
+  if (!validateDate(record.date)) {
+    return notify("Invalid tariff effective date.", true);
+  }
+
+  if (
+    record.peakRate < 0 ||
+    record.offPeakRate < 0 ||
+    record.additionalCharges < 0 ||
+    record.demandCharges < 0 ||
+    record.vatRate < 0
+  ) {
+    return notify("Tariff values cannot be negative.", true);
+  }
+
+  try {
+    await persistRecord("tariffs", record);
+    data.tariffs.push(record);
+
+    saveLocalData();
+    renderTariffs();
+
+    $("tariffForm").reset();
+    notify("Tariff configuration saved.");
+    refreshApplication();
+  } catch (error) {
+    notify(error.message, true);
+  }
+});
+
+function getTariff(date) {
+  return data.tariffs
+    .filter(t => t.date <= date)
+    .sort((a, b) => b.date.localeCompare(a.date))[0] || {
+      peakRate: 0,
+      offPeakRate: 0,
+      additionalCharges: 0,
+      demandCharges: 0,
+      vatRate: 0
+    };
 }
 
-// 13. ELECTRICITY TABLE
-function renderElectricity() {
-  $("electricityTable").innerHTML =
-    electricityData.map(x => `
-      <tr>
-        <td>${x.log_date}</td>
-        <td>${fmt(x.peak_units)}</td>
-        <td>${fmt(x.offpeak_units)}</td>
-        <td>${fmt(x.total_units)}</td>
-        <td>${money(x.total_cost)}</td>
-      </tr>
-    `).join("");
+function renderTariffs() {
+  const records = [...data.tariffs].sort(
+    (a, b) => b.date.localeCompare(a.date)
+  );
+
+  $("tariffHistory").innerHTML = records.length
+    ? `<div class="table-wrap"><table>
+        <thead>
+          <tr>
+            <th>Effective Date</th>
+            <th>Peak Rate</th>
+            <th>Off-Peak Rate</th>
+            <th>Additional</th>
+            <th>VAT</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${records.map(t => `
+            <tr>
+              <td>${escapeHTML(t.date)}</td>
+              <td>${money(t.peakRate)}</td>
+              <td>${money(t.offPeakRate)}</td>
+              <td>${money(t.additionalCharges)}</td>
+              <td>${number(t.vatRate)}%</td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table></div>`
+    : '<div class="empty-state">No tariff records found.</div>';
 }
 
-// 14. GENERATOR TABLE
-function renderGenerators() {
-  $("generatorTable").innerHTML =
-    generatorData.map(x => {
-      const kwh = x.generated_kwh;
-      const ratio = kwh > 0
-        ? Number(x.fuel_consumed) / Number(kwh)
-        : null;
 
-      return `
-        <tr>
-          <td>${x.log_date}</td>
-          <td>${generators[x.generator_id]?.name || x.generator_id}</td>
-          <td>${fmt(x.running_hours)}</td>
-          <td>${fmt(x.fuel_consumed)}</td>
-          <td>${Number(x.running_hours) > 0
-            ? fmt(x.fuel_consumed / x.running_hours)
-            : "N/A"}</td>
-          <td>${kwh === null ? "N/A" : fmt(kwh)}</td>
-          <td>${ratio === null ? "N/A" : fmt(ratio)}</td>
-        </tr>
-      `;
-    }).join("");
+/* ==========================================
+   14. ELECTRICITY BILL CALCULATION
+========================================== */
+
+function calculateElectricityBill(month) {
+  const readings = data.meter
+    .filter(r => monthOf(r.date) === month)
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  let peakKwh = 0;
+  let offPeakKwh = 0;
+  let totalKwh = 0;
+  let energyCost = 0;
+  let extraCharges = 0;
+  let demandCharges = 0;
+  let vatCost = 0;
+
+  readings.forEach(r => {
+    peakKwh += number(r.dailyPeak);
+    offPeakKwh += number(r.dailyOffPeak);
+    totalKwh += number(r.dailyTotal);
+
+    const tariff = getTariff(r.date);
+
+    const peakCost = r.dailyPeak * tariff.peakRate;
+    const offCost = r.dailyOffPeak * tariff.offPeakRate;
+
+    const energy = peakCost + offCost;
+
+    energyCost += energy;
+    extraCharges += tariff.additionalCharges;
+    demandCharges += tariff.demandCharges;
+    vatCost += (energy + tariff.additionalCharges +
+      tariff.demandCharges) * tariff.vatRate / 100;
+  });
+
+  return {
+    totalKwh,
+    peakKwh,
+    offPeakKwh,
+    energyCost,
+    extraCharges,
+    demandCharges,
+    vatCost,
+    finalBill: energyCost + extraCharges + demandCharges + vatCost,
+    averageRate: totalKwh > 0 ? energyCost / totalKwh : 0
+  };
 }
 
-// 15. FUEL INVENTORY
-function renderFuel() {
-  $("fuelInventory").innerHTML =
-    Object.entries(generators).map(([id, g]) => {
-      const logs = generatorData
-        .filter(x => x.generator_id === id)
-        .sort((a,b) => b.log_date.localeCompare(a.log_date));
 
-      const stock = logs.length
-        ? Number(logs[0].closing_fuel)
-        : 0;
+/* ==========================================
+   15. DASHBOARD
+========================================== */
 
-      const refill = refillData
-        .filter(x => x.generator_id === id)
-        .reduce((sum,x) => sum + Number(x.quantity_liters),0);
+function renderDashboard() {
+  const month = currentMonth();
 
-      return `
-        <div class="stat-card">
-          <span>${g.name} Fuel Tank</span>
-          <h2>${fmt(stock)} L</h2>
-          <small>Total recorded refill: ${fmt(refill)} L</small>
-        </div>
-      `;
-    }).join("");
+  const running = monthRecords(data.running, month);
+  const fuel = data.fuel.filter(r => monthOf(r.date) === month);
 
-  $("fuelTable").innerHTML =
-    refillData.map(x => `
-      <tr>
-        <td>${x.refill_date}</td>
-        <td>${generators[x.generator_id]?.name || x.generator_id}</td>
-        <td>${fmt(x.quantity_liters)} L</td>
-        <td>${money(x.price_per_liter)}</td>
-        <td>${money(x.total_cost)}</td>
-      </tr>
-    `).join("");
+  const totalHours = running.reduce(
+    (s, r) => s + number(r.duration), 0
+  );
+
+  let totalFuel = 0;
+
+  GENERATORS.forEach(g => {
+    totalFuel += getFuelStats(g.id, month).totalFuel -
+      getFuelStats(g.id, previousMonth(month)).totalFuel;
+  });
+
+  // Display only actual valid consumption.
+  totalFuel = Math.max(0, totalFuel);
+
+  const averageFuel =
+    totalHours > 0 ? totalFuel / totalHours : 0;
+
+  const bill = calculateElectricityBill(month);
+
+  $("totalHours").textContent = hours(totalHours);
+  $("totalFuel").textContent = liters(totalFuel);
+  $("averageFuel").textContent = number(averageFuel).toFixed(2) + " L/h";
+
+  $("totalKwh").textContent = bill.totalKwh.toFixed(2) + " kWh";
+  $("peakKwh").textContent = bill.peakKwh.toFixed(2) + " kWh";
+  $("offPeakKwh").textContent = bill.offPeakKwh.toFixed(2) + " kWh";
+  $("electricityBill").textContent = money(bill.finalBill);
+
+  $("dashboardPeriod").textContent = month;
+
+  renderGeneratorCards();
+  renderCharts();
 }
 
-// 16. ENERGY CHART
-function renderChart() {
-  const canvas = $("energyChart");
-  if (!canvas || typeof Chart === "undefined") return;
+function previousMonth(month) {
+  const [year, m] = month.split("-").map(Number);
+  const date = new Date(Date.UTC(year, m - 2, 1));
 
-  const rows = [...electricityData]
-    .sort((a,b) => a.log_date.localeCompare(b.log_date))
-    .slice(-30);
+  return date.toISOString().slice(0, 7);
+}
 
-  if (energyChart) energyChart.destroy();
 
-  energyChart = new Chart(canvas, {
+/* ==========================================
+   16. CHARTS
+========================================== */
+
+function renderCharts() {
+  if (typeof Chart === "undefined") return;
+
+  const months = [];
+
+  for (let i = 5; i >= 0; i--) {
+    const date = new Date();
+    date.setDate(1);
+    date.setMonth(date.getMonth() - i);
+    months.push(date.toISOString().slice(0, 7));
+  }
+
+  const electricity = months.map(m =>
+    calculateElectricityBill(m).totalKwh
+  );
+
+  const fuelValues = GENERATORS.map(g => {
+    const current = getFuelStats(g.id, currentMonth()).totalFuel;
+    const previous = getFuelStats(g.id, previousMonth(currentMonth())).totalFuel;
+    return Math.max(0, current - previous);
+  });
+
+  if (electricityChart) electricityChart.destroy();
+  if (fuelChart) fuelChart.destroy();
+
+  electricityChart = new Chart($("electricityChart"), {
     type: "line",
     data: {
-      labels: rows.map(x => x.log_date),
-      datasets: [
-        {
-          label: "Peak kWh",
-          data: rows.map(x => x.peak_units),
-          borderColor: "#36c99a",
-          tension: 0.3
-        },
-        {
-          label: "Off-Peak kWh",
-          data: rows.map(x => x.offpeak_units),
-          borderColor: "#4d9df5",
-          tension: 0.3
-        }
-      ]
+      labels: months,
+      datasets: [{
+        label: "Electricity Consumption (kWh)",
+        data: electricity,
+        borderColor: "#1769aa",
+        backgroundColor: "rgba(23,105,170,.10)",
+        fill: true,
+        tension: .3
+      }]
     },
     options: {
       responsive: true,
-      maintainAspectRatio: true,
-      plugins: {
-        legend: { labels: { color: "#edf3fa" } }
-      },
-      scales: {
-        x: { ticks: { color: "#9aabc0" } },
-        y: { ticks: { color: "#9aabc0" } }
-      }
+      maintainAspectRatio: false
+    }
+  });
+
+  fuelChart = new Chart($("fuelChart"), {
+    type: "bar",
+    data: {
+      labels: GENERATORS.map(g => g.capacity + " kVA"),
+      datasets: [{
+        label: "Fuel Consumption (L)",
+        data: fuelValues,
+        backgroundColor: ["#1769aa", "#15966a", "#d99024"]
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false
     }
   });
 }
 
-// 17. DATE FILTERED REPORTS
-function getReportRows() {
-  const from = $("reportFrom").value || "0001-01-01";
-  const to = $("reportTo").value || "9999-12-31";
 
-  return {
-    electricity: electricityData.filter(
-      x => x.log_date >= from && x.log_date <= to
-    ),
-    generators: generatorData.filter(
-      x => x.log_date >= from && x.log_date <= to
-    ),
-    refills: refillData.filter(
-      x => x.refill_date >= from && x.refill_date <= to
-    )
-  };
+/* ==========================================
+   17. ANALYTICS & REPORTS
+========================================== */
+
+function generateReport() {
+  const month = $("reportMonth").value || currentMonth();
+
+  const bill = calculateElectricityBill(month);
+  const runs = monthRecords(data.running, month);
+
+  const totalHours = runs.reduce(
+    (s, r) => s + number(r.duration), 0
+  );
+
+  $("reportResults").innerHTML = `
+    <div class="stat-card">
+      <span>Running Hours</span>
+      <h2>${hours(totalHours)}</h2>
+    </div>
+    <div class="stat-card">
+      <span>Electricity</span>
+      <h2>${bill.totalKwh.toFixed(2)} kWh</h2>
+    </div>
+    <div class="stat-card">
+      <span>Energy Cost</span>
+      <h2>${money(bill.energyCost)}</h2>
+    </div>
+    <div class="stat-card">
+      <span>Estimated Bill</span>
+      <h2>${money(bill.finalBill)}</h2>
+    </div>
+  `;
+
+  $("generatorReport").innerHTML = `
+    <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Generator</th>
+          <th>Running Hours</th>
+          <th>Fuel Consumed</th>
+          <th>L/hr</th>
+          <th>hr/L</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${GENERATORS.map(g => {
+          const gRuns = runs.filter(r => r.generator === g.id);
+          const runHours = gRuns.reduce(
+            (s, r) => s + number(r.duration), 0
+          );
+
+          const stats = getFuelStats(g.id, month);
+
+          const previousStats = getFuelStats(g.id, previousMonth(month));
+
+          const fuelConsumed = Math.max(
+            0, stats.totalFuel - previousStats.totalFuel
+          );
+
+          const lph = runHours > 0 ? fuelConsumed / runHours : 0;
+          const hpl = fuelConsumed > 0 ? runHours / fuelConsumed : 0;
+
+          return `
+            <tr>
+              <td>${g.name} (${g.capacity} kVA)</td>
+              <td>${hours(runHours)}</td>
+              <td>${liters(fuelConsumed)}</td>
+              <td>${lph.toFixed(2)}</td>
+              <td>${hpl.toFixed(3)}</td>
+            </tr>
+          `;
+        }).join("")}
+      </tbody>
+    </table>
+    </div>
+  `;
+
+  if (reportChart) reportChart.destroy();
+
+  reportChart = new Chart($("reportChart"), {
+    type: "bar",
+    data: {
+      labels: ["Peak", "Off-Peak"],
+      datasets: [{
+        label: "Electricity Consumption kWh",
+        data: [bill.peakKwh, bill.offPeakKwh],
+        backgroundColor: ["#1769aa", "#15966a"]
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false
+    }
+  });
+
+  return { month, bill, runs };
 }
 
-$("generateReport").addEventListener("click", () => {
-  const data = getReportRows();
+$("generateReport").addEventListener("click", generateReport);
 
-  const units = data.electricity.reduce(
-    (s,x) => s + Number(x.total_units), 0
-  );
-
-  const bill = data.electricity.reduce(
-    (s,x) => s + Number(x.total_cost), 0
-  );
-
-  const fuel = data.generators.reduce(
-    (s,x) => s + Number(x.fuel_consumed), 0
-  );
-
-  const hours = data.generators.reduce(
-    (s,x) => s + Number(x.running_hours), 0
-  );
-
-  const refillCost = data.refills.reduce(
-    (s,x) => s + Number(x.total_cost), 0
-  );
-
-  $("reportSummary").innerHTML = `
-    <div><span>Total Electricity</span><strong>${fmt(units)} kWh</strong></div>
-    <div><span>Electricity Bill</span><strong>${money(bill)}</strong></div>
-    <div><span>Total Diesel Used</span><strong>${fmt(fuel)} L</strong></div>
-    <div><span>Generator Hours</span><strong>${fmt(hours)} H</strong></div>
-    <div><span>Diesel Purchase Cost</span><strong>${money(refillCost)}</strong></div>
-  `;
+$("printReport").addEventListener("click", () => {
+  generateReport();
+  window.print();
 });
 
-// 18. CSV EXPORT
+
+/* ==========================================
+   18. CSV EXPORT
+========================================== */
+
 $("exportCSV").addEventListener("click", () => {
-  const data = getReportRows();
+  const report = generateReport();
 
   const rows = [
-    ["Type","Date","Generator","Peak Units","Offpeak Units",
-     "Total Units","Running Hours","Fuel Consumed","Cost"]
+    ["Generator", "Capacity kVA", "Running Hours"],
+    ...GENERATORS.map(g => {
+      const runHours = report.runs
+        .filter(r => r.generator === g.id)
+        .reduce((s, r) => s + number(r.duration), 0);
+
+      return [g.name, g.capacity, runHours.toFixed(2)];
+    }),
+    [],
+    ["Electricity Consumption"],
+    ["Total kWh", report.bill.totalKwh],
+    ["Peak kWh", report.bill.peakKwh],
+    ["Off-Peak kWh", report.bill.offPeakKwh],
+    ["Energy Cost BDT", report.bill.energyCost],
+    ["Estimated Bill BDT", report.bill.finalBill]
   ];
 
-  data.electricity.forEach(x => {
-    rows.push([
-      "Electricity",x.log_date,"",
-      x.peak_units,x.offpeak_units,x.total_units,
-      "","",x.total_cost
-    ]);
-  });
-
-  data.generators.forEach(x => {
-    rows.push([
-      "Generator",x.log_date,
-      generators[x.generator_id]?.name || x.generator_id,
-      "","","",x.running_hours,x.fuel_consumed,""
-    ]);
-  });
-
-  data.refills.forEach(x => {
-    rows.push([
-      "Fuel Refill",x.refill_date,
-      generators[x.generator_id]?.name || x.generator_id,
-      "","","","","",x.total_cost
-    ]);
-  });
-
-  const csv = "\uFEFF" + rows.map(row =>
-    row.map(value =>
-      `"${String(value ?? "").replace(/"/g,'""')}"`
+  const csv = rows.map(row =>
+    row.map(cell =>
+      `"${String(cell ?? "").replace(/"/g, '""')}"`
     ).join(",")
-  ).join("\r\n");
+  ).join("\n");
 
-  const blob = new Blob([csv], {
-    type: "text/csv;charset=utf-8;"
-  });
+  downloadFile(
+    "\uFEFF" + csv,
+    `utility-report-${report.month}.csv`,
+    "text/csv;charset=utf-8;"
+  );
+});
 
+function downloadFile(content, filename, type) {
+  const blob = new Blob([content], { type });
   const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
 
+  const link = document.createElement("a");
   link.href = url;
-  link.download = "Office-Utility-Report-" + today() + ".csv";
+  link.download = filename;
   link.click();
 
   URL.revokeObjectURL(url);
+}
+
+
+/* ==========================================
+   19. HISTORICAL LOGBOOK
+========================================== */
+
+function getAllRecords() {
+  return [
+    ...data.running.map(r => ({
+      ...r,
+      type: "running",
+      label: "Running Log",
+      subject: generatorName(r.generator),
+      details: hours(r.duration)
+    })),
+
+    ...data.fuel.map(r => ({
+      ...r,
+      type: "fuel",
+      label: "Fuel Refill",
+      subject: generatorName(r.generator),
+      details: liters(r.quantity)
+    })),
+
+    ...data.meter.map(r => ({
+      ...r,
+      type: "meter",
+      label: "PDB Meter",
+      subject: "Electricity Meter",
+      details: number(r.dailyTotal).toFixed(2) + " kWh"
+    }))
+  ].sort((a, b) =>
+    b.date.localeCompare(a.date)
+  );
+}
+
+function renderLogbook() {
+  const search = $("searchRecords").value.toLowerCase();
+  const filter = $("recordFilter").value;
+
+  const records = getAllRecords().filter(r => {
+    const matchesFilter =
+      filter === "all" || r.type === filter;
+
+    const text = [
+      r.date, r.label, r.subject, r.details, r.remarks
+    ].join(" ").toLowerCase();
+
+    return matchesFilter && text.includes(search);
+  });
+
+  $("logbookBody").innerHTML = records.length
+    ? records.map(r => `
+      <tr>
+        <td>${escapeHTML(r.date)}</td>
+        <td>${escapeHTML(r.label)}</td>
+        <td>${escapeHTML(r.subject)}</td>
+        <td>${escapeHTML(r.details)}</td>
+        <td>
+          <button class="action-btn delete"
+            data-delete="${escapeHTML(r.type)}"
+            data-id="${escapeHTML(r.id)}">
+            Delete
+          </button>
+        </td>
+      </tr>
+    `).join("")
+    : `<tr><td colspan="5" class="empty-state">No records found.</td></tr>`;
+}
+
+$("searchRecords").addEventListener("input", renderLogbook);
+$("recordFilter").addEventListener("change", renderLogbook);
+
+$("logbookBody").addEventListener("click", async event => {
+  const button = event.target.closest("[data-delete]");
+  if (!button) return;
+
+  const type = button.dataset.delete;
+  const id = button.dataset.id;
+
+  if (!confirm("Are you sure you want to delete this record?")) {
+    return;
+  }
+
+  try {
+    await deleteRecord(type, id);
+    renderLogbook();
+    refreshApplication();
+    notify("Record deleted.");
+  } catch (error) {
+    notify(error.message, true);
+  }
 });
 
-// 19. START APPLICATION
-checkSession();
+
+/* ==========================================
+   20. SYSTEM SETTINGS
+========================================== */
+
+function loadSettings() {
+  const settings = data.settings;
+
+  $("systemName").value = settings.systemName || "";
+  $("dieselPrice").value = settings.dieselPrice || 0;
+  $("tank50").value = settings.tank50 || 0;
+  $("tank300").value = settings.tank300 || 0;
+  $("tank400").value = settings.tank400 || 0;
+}
+
+$("settingsForm").addEventListener("submit", event => {
+  event.preventDefault();
+
+  data.settings = {
+    systemName: $("systemName").value,
+    dieselPrice: number($("dieselPrice").value),
+    tank50: number($("tank50").value),
+    tank300: number($("tank300").value),
+    tank400: number($("tank400").value)
+  };
+
+  saveLocalData();
+
+  if (CLOUD_ENABLED) {
+    notify("Settings require a settings record in the cloud database.", true);
+  } else {
+    notify("Local settings saved.");
+  }
+});
+
+
+/* ==========================================
+   21. BACKUP AND RESTORE
+========================================== */
+
+$("backupBtn").addEventListener("click", () => {
+  const backup = {
+    application: "Office Utility Management System",
+    version: "1.0.0",
+    exportedAt: new Date().toISOString(),
+    data
+  };
+
+  downloadFile(
+    JSON.stringify(backup, null, 2),
+    "utility-backup.json",
+    "application/json"
+  );
+});
+
+$("restoreFile").addEventListener("change", async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  try {
+    const backup = JSON.parse(await file.text());
+
+    if (
+      !backup.data ||
+      !Array.isArray(backup.data.running) ||
+      !Array.isArray(backup.data.fuel) ||
+      !Array.isArray(backup.data.meter)
+    ) {
+      throw new Error("Invalid backup file.");
+    }
+
+    if (CLOUD_ENABLED) {
+      throw new Error(
+        "Cloud restore must use an administrator-controlled backend import."
+      );
+    }
+
+    if (!confirm("Replace current local demo data with this backup?")) {
+      return;
+    }
+
+    data = {
+      ...structuredClone(DEFAULT_DATA),
+      ...backup.data,
+      settings: {
+        ...DEFAULT_DATA.settings,
+        ...(backup.data.settings || {})
+      }
+    };
+
+    saveLocalData();
+    refreshApplication();
+    notify("Backup restored.");
+  } catch (error) {
+    notify(error.message, true);
+  }
+
+  event.target.value = "";
+});
+
+$("resetDemo").addEventListener("click", () => {
+  if (CLOUD_ENABLED) {
+    return notify("Cloud data cannot be reset from this demo control.", true);
+  }
+
+  if (!confirm("Permanently clear all local demo records?")) return;
+
+  data = structuredClone(DEFAULT_DATA);
+  saveLocalData();
+
+  refreshApplication();
+  notify("Local demo data cleared.");
+});
+
+
+/* ==========================================
+   22. APPLICATION REFRESH
+========================================== */
+
+function refreshApplication() {
+  renderDashboard();
+  renderGeneratorCards();
+  renderLogbook();
+  renderTariffs();
+}
+
+function initializeApplication() {
+  populateGeneratorSelects();
+
+  $("currentDate").textContent =
+    new Intl.DateTimeFormat("en-BD", {
+      dateStyle: "full",
+      timeZone: "Asia/Dhaka"
+    }).format(new Date());
+
+  $("runDate").value = today();
+  $("fuelDate").value = today();
+  $("meterDate").value = today();
+  $("tariffDate").value = today();
+
+  $("reportMonth").value = currentMonth();
+
+  loadSettings();
+
+  if (localStorage.getItem("utility_theme") === "dark") {
+    document.body.classList.add("dark");
+  }
+
+  refreshApplication();
+}
+
+
+/* ==========================================
+   23. APPLICATION START
+========================================== */
+
+document.addEventListener("DOMContentLoaded", async () => {
+  try {
+    await initializeAuth();
+  } catch (error) {
+    console.error(error);
+    notify("Application initialization failed.", true);
+  }
+});
