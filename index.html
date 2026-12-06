@@ -1,0 +1,293 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111827">
+  <title>OUMS | Office Utility Management</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="app">
+
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-logo">⚡</div>
+      <div>
+        <h2>OUMS</h2>
+        <span>UTILITY MANAGEMENT</span>
+      </div>
+    </div>
+
+    <div class="nav-heading">MAIN MENU</div>
+    <nav id="navigation">
+      <button class="nav-item active" data-page="Dashboard">▦ Dashboard</button>
+      <button class="nav-item" data-page="Electricity">⚡ Electricity</button>
+      <button class="nav-item" data-page="Generator">⚙ Generator</button>
+      <button class="nav-item" data-page="Diesel Management">⛽ Diesel Management</button>
+      <button class="nav-item" data-page="Transformer & PDB">🔌 Transformer & PDB</button>
+      <button class="nav-item" data-page="APFC / PFI">◉ APFC / PFI</button>
+      <button class="nav-item" data-page="AC / HVAC">❄ AC / HVAC</button>
+      <button class="nav-item" data-page="UPS Management">🔋 UPS Management</button>
+      <button class="nav-item" data-page="ATS Management">🔄 ATS Management</button>
+      <button class="nav-item" data-page="Solar Management">☀ Solar Management</button>
+    </nav>
+
+    <div class="nav-heading">MANAGEMENT</div>
+    <nav>
+      <button class="nav-item" data-page="Maintenance">🔧 Maintenance</button>
+      <button class="nav-item" data-page="Reports">▤ Reports & Analytics</button>
+      <button class="nav-item" data-page="Backup & Settings">⚙ Settings & Backup</button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <span>OUMS Version 1.0.0</span>
+      <span>Office Utility System</span>
+    </div>
+  </aside>
+
+  <main class="main">
+
+    <header class="topbar">
+      <div class="heading-area">
+        <button class="menu-btn" id="menuBtn">☰</button>
+        <div>
+          <h1 id="pageTitle">Dashboard Overview</h1>
+          <p id="currentDate">Office Utility Management System</p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button class="secondary-btn" id="themeBtn">◐ Theme</button>
+        <button class="primary-btn" id="newEntryBtn">+ New Entry</button>
+      </div>
+    </header>
+
+    <section id="dashboardPage">
+
+      <div class="welcome">
+        <div>
+          <h2>Welcome to OUMS</h2>
+          <p>Monitor and manage your office utilities in one place.</p>
+        </div>
+        <span class="system-status">● System Ready</span>
+      </div>
+
+      <div class="section-heading">
+        <h3>Utility Overview</h3>
+        <span>Live data will appear after database connection</span>
+      </div>
+
+      <div class="stats-grid">
+
+        <div class="stat-card">
+          <div class="stat-top">
+            <span>Electricity Consumption</span>
+            <span class="stat-icon blue">⚡</span>
+          </div>
+          <h2>-- <small>kWh</small></h2>
+          <p>Today's consumption</p>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-top">
+            <span>Generator Capacity</span>
+            <span class="stat-icon orange">⚙</span>
+          </div>
+          <h2>750 <small>kVA</small></h2>
+          <p>400 + 300 + 50 kVA</p>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-top">
+            <span>Diesel Tank</span>
+            <span class="stat-icon green">⛽</span>
+          </div>
+          <h2>-- <small>Litres</small></h2>
+          <p>Common tank balance</p>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-top">
+            <span>Power Factor</span>
+            <span class="stat-icon purple">◉</span>
+          </div>
+          <h2>-- <small>PF</small></h2>
+          <p>Latest meter reading</p>
+        </div>
+
+      </div>
+
+      <div class="section-heading">
+        <h3>Utility Management Modules</h3>
+        <span>Quick access</span>
+      </div>
+
+      <div class="module-grid">
+
+        <button class="module-card" data-page="Electricity">
+          <span>⚡</span><strong>Electricity</strong>
+          <small>Consumption & Billing</small>
+        </button>
+
+        <button class="module-card" data-page="Generator">
+          <span>⚙</span><strong>Generator</strong>
+          <small>Running Hour & Status</small>
+        </button>
+
+        <button class="module-card" data-page="Diesel Management">
+          <span>⛽</span><strong>Diesel Management</strong>
+          <small>Fuel & Tank Records</small>
+        </button>
+
+        <button class="module-card" data-page="Transformer & PDB">
+          <span>🔌</span><strong>Transformer / PDB</strong>
+          <small>Load & Electrical Data</small>
+        </button>
+
+        <button class="module-card" data-page="APFC / PFI">
+          <span>◉</span><strong>APFC / PFI</strong>
+          <small>Power Factor Records</small>
+        </button>
+
+        <button class="module-card" data-page="AC / HVAC">
+          <span>❄</span><strong>AC / HVAC</strong>
+          <small>Cooling Management</small>
+        </button>
+
+        <button class="module-card" data-page="UPS Management">
+          <span>🔋</span><strong>UPS Management</strong>
+          <small>UPS Monitoring</small>
+        </button>
+
+        <button class="module-card" data-page="ATS Management">
+          <span>🔄</span><strong>ATS Management</strong>
+          <small>Changeover Records</small>
+        </button>
+
+        <button class="module-card" data-page="Solar Management">
+          <span>☀</span><strong>Solar Management</strong>
+          <small>Energy Generation</small>
+        </button>
+
+        <button class="module-card" data-page="Maintenance">
+          <span>🔧</span><strong>Maintenance</strong>
+          <small>Service & Repair</small>
+        </button>
+
+        <button class="module-card" data-page="Reports">
+          <span>📊</span><strong>Reports</strong>
+          <small>Analytics & History</small>
+        </button>
+
+        <button class="module-card" data-page="Backup & Settings">
+          <span>💾</span><strong>Backup & Settings</strong>
+          <small>System Configuration</small>
+        </button>
+
+      </div>
+
+      <div class="section-heading">
+        <h3>Recent Activity</h3>
+        <span>Current session entries</span>
+      </div>
+
+      <div class="panel">
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Module</th>
+                <th>Date</th>
+                <th>Description</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="activityTable">
+              <tr>
+                <td colspan="4" class="empty-state">
+                  No entries yet. Click New Entry to add a record.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+
+    <section id="modulePage" class="hidden">
+      <div class="module-header panel">
+        <div>
+          <h2 id="moduleTitle">Module</h2>
+          <p>Manage your utility records and information.</p>
+        </div>
+        <button class="primary-btn" id="moduleEntryBtn">+ Add Record</button>
+      </div>
+
+      <div class="panel module-placeholder">
+        <div class="placeholder-icon">📋</div>
+        <h3 id="placeholderTitle">Module Configuration</h3>
+        <p>This module is ready for database integration.</p>
+        <p>Data entry, calculations and reports will be implemented in the next development phase.</p>
+      </div>
+    </section>
+
+    <footer>
+      OUMS © 2026 | Office Utility Management System
+    </footer>
+
+  </main>
+</div>
+
+<!-- New Entry Modal -->
+<div class="modal-overlay hidden" id="entryModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Add Utility Entry</h2>
+      <button id="closeModal" class="close-btn">✕</button>
+    </div>
+
+    <form id="entryForm">
+      <label for="entryModule">Select Module</label>
+      <select id="entryModule" required>
+        <option value="">Select a module</option>
+        <option>Electricity</option>
+        <option>Generator</option>
+        <option>Diesel Management</option>
+        <option>Transformer & PDB</option>
+        <option>APFC / PFI</option>
+        <option>AC / HVAC</option>
+        <option>UPS Management</option>
+        <option>ATS Management</option>
+        <option>Solar Management</option>
+        <option>Maintenance</option>
+      </select>
+
+      <label for="entryDate">Date</label>
+      <input type="date" id="entryDate" required>
+
+      <label for="entryDescription">Description / Reading</label>
+      <input type="text" id="entryDescription"
+        placeholder="Enter reading or activity details" required>
+
+      <label for="entryStatus">Status</label>
+      <select id="entryStatus" required>
+        <option>Completed</option>
+        <option>Pending</option>
+        <option>Under Maintenance</option>
+      </select>
+
+      <div class="modal-actions">
+        <button type="button" class="secondary-btn" id="cancelEntry">Cancel</button>
+        <button type="submit" class="primary-btn">Save Entry</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
