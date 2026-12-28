@@ -1,1 +1,116 @@
+rules_version = '2';
 
+service cloud.firestore {
+
+  match /databases/{database}/documents {
+
+    function signedIn() {
+
+      return request.auth != null;
+    }
+
+    function role() {
+
+      return get(
+
+        /databases/$(database)/documents/profiles/$(request.auth.uid)
+
+      ).data.role;
+    }
+
+    function member() {
+
+      return signedIn() &&
+
+      role() in [
+
+        'admin',
+        'operator',
+        'viewer'
+      ];
+    }
+
+    function writer() {
+
+      return member() &&
+
+      role() in [
+
+        'admin',
+        'operator'
+      ];
+    }
+
+    function admin() {
+
+      return member() &&
+
+      role() == 'admin';
+    }
+
+    match /profiles/{uid} {
+
+      allow get:
+
+      if signedIn() &&
+
+      request.auth.uid == uid;
+
+      allow list, create, update, delete:
+
+      if false;
+    }
+
+    match /{collectionName}/{docId} {
+
+      allow read:
+
+      if collectionName in [
+
+        'generators',
+        'generator_logs',
+        'sessions',
+        'tanks',
+        'fuel_transactions',
+        'energy_logs',
+        'tariffs',
+        'equipment',
+        'inspections',
+        'maintenance',
+        'expenses',
+        'budgets'
+
+      ] && member();
+
+      allow create:
+
+      if collectionName in [
+
+        'generators',
+        'tanks',
+        'tariffs',
+        'equipment',
+        'budgets'
+
+      ] && admin();
+
+      allow create:
+
+      if collectionName in [
+
+        'generator_logs',
+        'sessions',
+        'fuel_transactions',
+        'energy_logs',
+        'inspections',
+        'maintenance',
+        'expenses'
+
+      ] && writer();
+
+      allow update, delete:
+
+      if false;
+    }
+  }
+}
