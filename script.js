@@ -1,4 +1,11 @@
-/* ====================================
+const SUPABASE_URL = "এখানে তোমার Project URL";
+
+const SUPABASE_KEY = "এখানে তোমার Public Key";
+
+const supabaseClient = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
+);/* ====================================
    SUMS - UTILITY MANAGEMENT SYSTEM
 ==================================== */
 
