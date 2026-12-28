@@ -1,200 +1,62 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SUMS</title>
+<link rel="stylesheet" href="style.css">
 
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
+<script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/jspdf@2/dist/jspdf.umd.min.js"></script>
 
-    <title>Smart Utility Management System</title>
-
-    <link rel="stylesheet" href="style.css">
-
-    <!-- Supabase -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
-    <!-- Chart -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
-    <!-- Excel Export -->
-    <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
-
-    <!-- PDF Export -->
-    <script src="https://cdn.jsdelivr.net/npm/jspdf@2/dist/jspdf.umd.min.js"></script>
-
-    <script defer src="script.js"></script>
+<script type="module" src="script.js"></script>
 </head>
 
 <body>
 
-<!-- LOGIN PAGE -->
-
-<div id="loginPage" class="login-page">
-
-    <div class="login-card glass">
-
-        <div class="logo">⚡</div>
-
-        <h1>SUMS</h1>
-
-        <h3>Smart Utility Management System</h3>
-
-        <p>Chittagong Stock Exchange PLC</p>
-
-        <form id="loginForm">
-
-            <input
-                type="email"
-                id="email"
-                placeholder="Email address"
-                required>
-
-            <input
-                type="password"
-                id="password"
-                placeholder="Password"
-                required>
-
-            <button type="submit" class="primary-btn">
-                Sign In
-            </button>
-
-            <button type="button"
-                    id="resetPassword"
-                    class="secondary-btn">
-
-                Forgot Password?
-
-            </button>
-
-        </form>
-
-        <p id="loginMessage"></p>
-
-    </div>
-
-</div>
-
-
-<!-- MAIN APPLICATION -->
-
-<div id="app" class="app hidden">
-
-    <!-- SIDEBAR -->
-
-    <aside class="sidebar glass" id="sidebar">
-
-        <div class="brand">
-
-            <span>⚡</span>
-
-            <div>
-                <h2>SUMS</h2>
-                <small>Utility Management</small>
-            </div>
-
-        </div>
-
-        <nav>
-
-            <button data-page="dashboard">📊 Dashboard</button>
-
-            <button data-page="generators">⚙️ Generators</button>
-
-            <button data-page="generator_logs">📋 Generator Logs</button>
-
-            <button data-page="sessions">⏱ Running Sessions</button>
-
-            <button data-page="tanks">🛢 Fuel Tanks</button>
-
-            <button data-page="fuel_transactions">⛽ Fuel Management</button>
-
-            <button data-page="energy_logs">⚡ Energy Logs</button>
-
-            <button data-page="equipment">🔧 Equipment</button>
-
-            <button data-page="inspections">🔍 Inspections</button>
-
-            <button data-page="maintenance">🛠 Maintenance</button>
-
-            <button data-page="tariffs">💰 Tariffs</button>
-
-            <button data-page="expenses">💳 Expenses</button>
-
-            <button data-page="budgets">📈 Budgets</button>
-
-            <button data-page="reports">📑 Reports</button>
-
-            <button data-page="settings">⚙ Settings</button>
-
-        </nav>
-
-    </aside>
-
-
-    <!-- MAIN CONTENT -->
-
-    <main class="main-content">
-
-        <header class="topbar glass">
-
-            <button id="menuToggle" class="icon-btn">
-                ☰
-            </button>
-
-            <div>
-                <h2>Smart Utility Management System</h2>
-                <small>Chittagong Stock Exchange PLC</small>
-            </div>
-
-            <div class="header-actions">
-
-                <button id="themeToggle"
-                        class="icon-btn">
-
-                    🌙
-
-                </button>
-
-                <button id="refreshData"
-                        class="icon-btn">
-
-                    ↻
-
-                </button>
-
-                <button id="logoutBtn"
-                        class="danger-btn">
-
-                    Logout
-
-                </button>
-
-            </div>
-
-        </header>
-
-        <section class="page-container">
-
-            <div class="page-title">
-
-                <div>
-
-                    <h1 id="pageHeading">Dashboard</h1>
-
-                    <p id="currentDate"></p>
-
-                </div>
-
-            </div>
-
-            <div id="notification" class="notification hidden"></div>
-
-            <div id="pageContent"></div>
-
-        </section>
-
-    </main>
+<main id="login" class="login">
+<section>
+<h1>SUMS</h1>
+<p>Smart Utility Management System</p>
+
+<form id="auth">
+<input name="email" type="email"
+autocomplete="username"
+placeholder="Email" required>
+
+<input name="password" type="password"
+autocomplete="current-password"
+placeholder="Password" required>
+
+<button>Sign in</button>
+
+<button type="button" id="reset">
+Reset password
+</button>
+</form>
+
+<p id="authmsg" role="alert"></p>
+</section>
+</main>
+
+<div id="app" hidden>
+
+<header>
+<button id="menu" aria-label="Menu">☰</button>
+<strong>SUMS · Smart Utility Management System</strong>
+<button id="lang">বাংলা</button>
+<button id="theme">◐</button>
+<button id="logout">Logout</button>
+</header>
+
+<aside id="nav"></aside>
+
+<main id="content">
+<h1 id="heading"></h1>
+<div id="message" role="status"></div>
+<div id="view"></div>
+</main>
 
 </div>
 
